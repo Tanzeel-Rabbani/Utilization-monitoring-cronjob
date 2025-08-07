@@ -1,0 +1,64 @@
+-------------Script of Capture_matrics.sh---------------------
+#!/bin/bash
+# capture_metrics.sh
+# Usage: ./capture_metrics.sh /path/to/logfile.log
+
+log_path="$1"
+
+# Ensure log path is provided
+if [ -z "$log_path" ]; then
+    echo "Usage: $0 /path/to/logfile.log"
+    exit 1
+fi
+
+{
+    echo "===== Capture at $(date '+%Y-%m-%d %H:%M:%S') ====="
+    echo "--- CPU & Process Info (top -c) ---"
+    top -c -b -n 1
+    echo "--- Disk Usage (df -h) ---"
+    df -h
+    echo "--- Memory Usage (free -m) ---"
+    free -m
+    echo -e "\n\n"
+} >> "$log_path"
+
+--------------- sys_utilization_monitoring.sh (real executable file for getting output) --------------------
+#!/bin/bash
+# schedule_capture.sh
+
+read -p "Enter a name for this stress cycle log file (e.g., stress_cycle_01): " log_name
+log_path="$HOME/top_logs/${log_name}.log"
+mkdir -p "$HOME/top_logs"
+> "$log_path"
+
+read -p "Enter interval in minutes between each capture: " interval
+read -p "Enter total duration in minutes for the cron job to run: " duration
+
+runs=$((duration / interval + 1))
+echo "Setting up $runs captures over $duration minutes (including immediate run)..."
+
+start_minute=$(date +%M)
+start_hour=$(date +%H)
+start_day=$(date +%d)
+start_month=$(date +%m)
+start_weekday="*"
+
+job_tag="#top_capture_$(date +%s)"
+
+# 🔹 Run first capture immediately
+$HOME/capture_metrics.sh "$log_path"
+
+for ((i = 1; i < runs; i++)); do
+    minute=$((10#$start_minute + i * interval))
+    hour=$start_hour
+    while [ $minute -ge 60 ]; do
+        minute=$((minute - 60))
+        hour=$((hour + 1))
+    done
+    cron_line="$minute $hour $start_day $start_month $start_weekday $HOME/capture_metrics.sh $log_path $job_tag"
+    (crontab -l 2>/dev/null; echo "$cron_line") | crontab -
+done
+
+echo "✅ First capture done immediately."
+echo "✅ Remaining captures scheduled via cron."
+echo "📂 Logs in: $log_path"
